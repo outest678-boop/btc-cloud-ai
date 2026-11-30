@@ -1,0 +1,99 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>BTC CLOUD AI</title>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/react/18.3.1/umd/react.production.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/react-dom/18.3.1/umd/react-dom.production.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/htm@3.1.1/dist/htm.umd.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/lightweight-charts/4.1.3/lightweight-charts.standalone.production.js"></script>
+<style>
+:root{--bg:#0b0f17;--card:#121826;--line:#1e2738;--tx:#e6ebf5;--mut:#8a95aa;--up:#16c784;--dn:#ea3943;--wt:#f5a623}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--tx);font:14px system-ui,sans-serif}
+header{display:flex;flex-wrap:wrap;gap:12px;align-items:center;justify-content:space-between;padding:12px 16px;border-bottom:1px solid var(--line)}
+h1{font-size:18px;margin:0}.price{font-size:26px;font-weight:700}.pill{padding:2px 10px;border-radius:99px;font-size:12px;border:1px solid var(--line)}
+.grid{display:grid;gap:12px;padding:12px;grid-template-columns:2fr 1fr}.card{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:12px;min-width:0}
+.card h3{margin:0 0 8px;font-size:13px;color:var(--mut);text-transform:uppercase;letter-spacing:.05em}
+.tfs button{background:none;border:1px solid var(--line);color:var(--mut);padding:5px 10px;border-radius:6px;cursor:pointer;margin-right:4px}.tfs button.on{background:var(--up);color:#04130c;border-color:var(--up)}
+.chart{height:420px}.row{display:flex;justify-content:space-between;padding:4px 0;border-bottom:1px solid var(--line)}.row:last-child{border:0}
+.sig{font-size:28px;font-weight:800}.BUY{color:var(--up)}.SELL{color:var(--dn)}.WAIT{color:var(--wt)}.bar{height:6px;background:var(--line);border-radius:3px;overflow:hidden}.bar>div{height:100%;background:var(--up)}
+.full{grid-column:1/-1}.scroll{overflow-x:auto}table{width:100%;border-collapse:collapse;font-size:13px}th,td{text-align:left;padding:6px;border-bottom:1px solid var(--line);white-space:nowrap}th{color:var(--mut);font-weight:500}
+.banner{background:#3a1217;color:#ffb4b9;padding:8px 16px}.note{color:var(--mut);font-size:12px;padding:12px 16px}ul{margin:6px 0;padding-left:18px}
+@media(max-width:900px){.grid{grid-template-columns:1fr}.chart{height:320px}}
+</style></head><body><div id="root"></div>
+<script>
+const {useState,useEffect,useRef}=React, html=htm.bind(React.createElement);
+const TFS=['1m','5m','15m','30m','1h','4h','1d'];
+const fmt=(n,d=2)=>n==null?'—':Number(n).toLocaleString('en-US',{minimumFractionDigits:d,maximumFractionDigits:d});
+const ema=(v,n)=>{const k=2/(n+1);let p=null;return v.map((x,i)=>{if(i<n-1)return null;if(p===null){p=v.slice(0,n).reduce((a,b)=>a+b)/n;return p}p=x*k+p*(1-k);return p})};
+const get=async u=>{const r=await fetch(u);if(!r.ok)throw new Error(r.status);return r.json()};
+const Row=({k,v,c})=>html`<div class="row"><span style=${{color:'var(--mut)'}}>${k}</span><b class=${c||''}>${v}</b></div>`;
+
+function Chart({candles,levels,live}){
+  const el=useRef(),ref=useRef({});
+  useEffect(()=>{
+    const ch=LightweightCharts.createChart(el.current,{autoSize:true,layout:{background:{color:'#121826'},textColor:'#8a95aa'},grid:{vertLines:{color:'#1a2232'},horzLines:{color:'#1a2232'}},timeScale:{timeVisible:true}});
+    const cs=ch.addCandlestickSeries({upColor:'#16c784',downColor:'#ea3943',borderVisible:false,wickUpColor:'#16c784',wickDownColor:'#ea3943'});
+    const e={20:'#f5a623',50:'#4da3ff',200:'#c084fc'};const es={};
+    for(const n in e)es[n]=ch.addLineSeries({color:e[n],lineWidth:1,priceLineVisible:false,lastValueVisible:false});
+    ref.current={ch,cs,es,lines:[]};return()=>ch.remove();},[]);
+  useEffect(()=>{const r=ref.current;if(!candles.length)return;
+    r.cs.setData(candles.map(c=>({time:c.time,open:c.open,high:c.high,low:c.low,close:c.close})));
+    const cl=candles.map(c=>c.close);
+    for(const n in r.es)r.es[n].setData(ema(cl,+n).map((v,i)=>v==null?null:{time:candles[i].time,value:v}).filter(Boolean));
+    r.ch.timeScale().fitContent();},[candles]);
+  useEffect(()=>{if(live&&candles.length&&live.time>=candles[candles.length-1].time)ref.current.cs.update(live)},[live]);
+  useEffect(()=>{const r=ref.current;r.lines.forEach(l=>r.cs.removePriceLine(l));r.lines=[];
+    if(levels)[...(levels.support||[]).map(p=>[p,'#16c784','Support']),...(levels.resistance||[]).map(p=>[p,'#ea3943','Resistance'])]
+      .forEach(([p,c,t])=>r.lines.push(r.cs.createPriceLine({price:p,color:c,lineStyle:2,lineWidth:1,title:t})));},[levels,candles]);
+  return html`<div class="chart" ref=${el}></div>`;
+}
+
+function App(){
+  const [tf,setTf]=useState('15m'),[d,setD]=useState(null),[err,setErr]=useState(null),[live,setLive]=useState(null),[ws,setWs]=useState('connecting');
+  const [sigs,setSigs]=useState([]),[trades,setTrades]=useState([]),[stats,setStats]=useState({}),[st,setSt]=useState({});
+  useEffect(()=>{let on=true;const load=async()=>{try{const x=await get('/api/analysis/'+tf);if(on){setD(x);setErr(null)}}catch(e){if(on)setErr('Market data unavailable ('+e.message+'). Retrying... No data is simulated.')}};
+    setD(null);setLive(null);load();const t=setInterval(load,10000);return()=>{on=false;clearInterval(t)}},[tf]);
+  useEffect(()=>{const load=async()=>{try{setSigs(await get('/api/signals'));setTrades(await get('/api/trades'));setStats(await get('/api/stats'));setSt(await get('/api/status'))}catch(e){}};
+    load();const t=setInterval(load,15000);return()=>clearInterval(t)},[]);
+  useEffect(()=>{let sock,timer,on=true;const open=()=>{setWs('connecting');sock=new WebSocket('wss://stream.binance.com:9443/ws/btcusdt@kline_'+tf);
+      sock.onopen=()=>setWs('live');sock.onmessage=m=>{const k=JSON.parse(m.data).k;setLive({time:k.t/1000,open:+k.o,high:+k.h,low:+k.l,close:+k.c})};
+      sock.onclose=()=>{if(on){setWs('reconnecting');timer=setTimeout(open,3000)}};sock.onerror=()=>sock.close()};
+    open();return()=>{on=false;clearTimeout(timer);sock&&sock.close()}},[tf]);
+  const a=d&&d.analysis,lv=a&&a.levels,f=d&&d.futures,bk=d&&d.book;
+  const price=live?live.close:(a&&a.price),trend=a&&a.score!=null?(a.score>=2?['Bullish','BUY']:a.score<=-2?['Bearish','SELL']:['Sideways','WAIT']):['—',''];
+  const bt=bk?bk.bid_volume/(bk.bid_volume+bk.ask_volume)*100:null;
+  return html`<div>
+    <header><h1>BTC CLOUD AI <span class="pill">BTC/USDT</span></h1>
+      <div><span class="price">${price?'$'+fmt(price):'—'}</span> <span class="pill" style=${{color:ws==='live'?'var(--up)':'var(--wt)'}}>${ws==='live'?'● Binance live':'● '+ws}</span> <span class="pill">Trend: <b class=${trend[1]}>${trend[0]}</b></span></div>
+      <div class="tfs">${TFS.map(x=>html`<button class=${x===tf?'on':''} onClick=${()=>setTf(x)}>${x.toUpperCase()}</button>`)}</div></header>
+    ${err&&html`<div class="banner">${err}</div>`}
+    <div class="grid">
+      <div class="card"><h3>Live chart · EMA 20 (orange) / 50 (blue) / 200 (purple) · S/R dashed</h3>${d?html`<${Chart} candles=${d.candles} levels=${lv} live=${live}/>`:html`<div class="chart">${err?'No data.':'Loading real market data...'}</div>`}</div>
+      <div class="card"><h3>AI signal (${tf.toUpperCase()}, analysis only)</h3>${a?html`<div>
+        <div class=${'sig '+a.signal}>${a.signal==='BUY'?'BUY / LONG':a.signal==='SELL'?'SELL / SHORT':'WAIT / NO TRADE'}</div>
+        <div class="bar"><div style=${{width:a.confidence+'%'}}></div></div><div style=${{color:'var(--mut)',margin:'4px 0'}}>Confidence ${a.confidence}%</div>
+        ${a.entry?html`<${Row} k="Entry" v=${fmt(a.entry)}/><${Row} k="Stop loss" v=${fmt(a.stop_loss)} c="SELL"/>${a.targets.map((t,i)=>html`<${Row} k=${'Target '+(i+1)} v=${fmt(t)} c="BUY"/>`)}<${Row} k="Risk/Reward (T2)" v=${a.risk_reward}/>`:''}
+        <${Row} k="Time" v=${new Date(a.timestamp).toLocaleString()}/>
+        <ul>${a.explanation.map(x=>html`<li>${x}</li>`)}</ul>${a.risk_note&&html`<div style=${{color:'var(--mut)',fontSize:12}}>${a.risk_note}</div>`}</div>`:'Waiting for data...'}</div>
+      <div class="card"><h3>Indicators</h3>${lv?html`<${Row} k="RSI (14)" v=${fmt(lv.rsi,1)}/><${Row} k="MACD histogram" v=${fmt(a.macd_hist,2)} c=${a.macd_hist>0?'BUY':'SELL'}/>
+        ${[9,20,50,100,200].map(n=>html`<${Row} k=${'EMA '+n} v=${fmt(lv.emas[n])}/>`)}
+        <${Row} k="Bollinger L/M/U" v=${fmt(lv.bollinger.lower,0)+' / '+fmt(lv.bollinger.mid,0)+' / '+fmt(lv.bollinger.upper,0)}/>
+        <${Row} k="VWAP (100 bars)" v=${fmt(lv.vwap)}/><${Row} k="ATR (14)" v=${fmt(lv.atr)}/><${Row} k="Volume vs 20-bar avg" v=${fmt(a.volume_ratio,2)+'x'}/>
+        <${Row} k="Support" v=${(lv.support||[]).map(x=>fmt(x,0)).join(', ')||'—'}/><${Row} k="Resistance" v=${(lv.resistance||[]).map(x=>fmt(x,0)).join(', ')||'—'}/>`:'—'}</div>
+      <div class="card"><h3>Futures market</h3>${f?html`<${Row} k="Funding rate" v=${f.funding_rate==null?'unavailable':fmt(f.funding_rate*100,4)+'%'}/>
+        <${Row} k="Open interest (BTC)" v=${f.open_interest==null?'unavailable':fmt(f.open_interest,0)}/><${Row} k="Long/Short ratio" v=${f.long_short_ratio==null?'unavailable':fmt(f.long_short_ratio,2)}/>
+        <${Row} k="Order book imbalance" v=${bk?fmt(bk.imbalance,2):'unavailable'}/><${Row} k="Buyer vs seller depth" v=${bt==null?'unavailable':fmt(bt,0)+'% / '+fmt(100-bt,0)+'%'}/>
+        <${Row} k="Liquidations" v="not available (no public feed)"/>`:'—'}</div>
+      <div class="card"><h3>Paper trading stats (simulated)</h3><${Row} k="Win rate" v=${stats.win_rate==null?'no closed trades':stats.win_rate+'%'}/><${Row} k="Closed / Open" v=${(stats.total_closed||0)+' / '+(stats.open||0)}/>
+        <${Row} k="Wins / Losses" v=${(stats.wins||0)+' / '+(stats.losses||0)}/><${Row} k="Total P&L" v=${fmt(stats.total_pnl||0)+' USDT'} c=${(stats.total_pnl||0)>=0?'BUY':'SELL'}/><${Row} k="Virtual capital" v=${fmt(stats.capital||0,0)+' USDT'}/></div>
+      <div class="card"><h3>System</h3><${Row} k="Storage" v=${st.storage||'—'}/><${Row} k="Telegram alerts" v=${st.telegram?'enabled':'not configured'}/><${Row} k="Real-money trading" v="DISABLED"/><${Row} k="Last engine run" v=${st.last_update?new Date(st.last_update).toLocaleTimeString():'—'}/>${st.error&&html`<div style=${{color:'var(--dn)'}}>${st.error}</div>`}</div>
+      <div class="card full scroll"><h3>Paper trade history</h3><table><tr><th>Opened</th><th>Side</th><th>Entry</th><th>Stop</th><th>T1/T2/T3</th><th>Hit</th><th>Status</th><th>Exit</th><th>P&L</th></tr>
+        ${trades.map(t=>html`<tr><td>${new Date(t.opened).toLocaleString()}</td><td class=${t.side}>${t.side}</td><td>${fmt(t.entry)}</td><td>${fmt(t.stop_loss)}</td><td>${t.targets.map(x=>fmt(x,0)).join(' / ')}</td><td>${t.targets_hit}/3</td><td>${t.result||'OPEN'}</td><td>${fmt(t.exit)}</td><td class=${t.pnl>=0?'BUY':'SELL'}>${fmt(t.pnl)}</td></tr>`)}
+        ${trades.length?'':html`<tr><td colspan="9">No paper trades yet. The engine opens one only on a BUY/SELL signal.</td></tr>`}</table></div>
+      <div class="card full scroll"><h3>Recent AI signals (15m engine)</h3><table><tr><th>Time</th><th>Signal</th><th>Price</th><th>Entry</th><th>SL</th><th>Conf.</th><th>R:R</th></tr>
+        ${sigs.map(s=>html`<tr><td>${new Date(s.timestamp).toLocaleString()}</td><td class=${s.signal}>${s.signal}</td><td>${fmt(s.price)}</td><td>${fmt(s.entry)}</td><td>${fmt(s.stop_loss)}</td><td>${s.confidence}%</td><td>${s.risk_reward||'—'}</td></tr>`)}
+        ${sigs.length?'':html`<tr><td colspan="7">No signals recorded yet.</td></tr>`}</table></div>
+    </div>
+    <div class="note">Educational analysis tool. Signals are rule-based, not predictions; no profit is guaranteed and you can lose money. Trading here is simulated paper trading only. No real orders are ever placed. Prices come from Binance public data; if unavailable, nothing is shown.</div></div>`;
+}
+ReactDOM.createRoot(document.getElementById('root')).render(React.createElement(App));
+</script></body></html>
