@@ -9,33 +9,49 @@
 body{background:#080d18;color:white;font-family:Arial;text-align:center;padding:30px}
 .card{background:#172238;padding:25px;border-radius:15px;margin:20px auto;max-width:600px}
 h1{color:#f5a623}
-button{padding:14px;background:#f5a623;border:0;border-radius:8px;font-weight:bold}
+button{padding:14px;background:#f5a623;border:0;border-radius:8px;font-weight:bold;cursor:pointer}
 pre{white-space:pre-wrap;text-align:left;overflow-wrap:anywhere}
 </style>
 </head>
 <body>
+
 <h1>₿ BTC CLOUD AI</h1>
 <p>LIVE BITCOIN MARKET ANALYZER</p>
+
 <div class="card">
 <h2>Market Analysis</h2>
 <div id="status">Connecting...</div>
 <pre id="data"></pre>
 <button onclick="loadData()">REFRESH ANALYSIS</button>
 </div>
+
 <script>
 async function loadData(){
 try{
 document.getElementById('status').innerText='Loading...';
+
 let r=await fetch('/api/analysis/15m');
+
+if(!r.ok){
+throw new Error('API Error: '+r.status);
+}
+
 let d=await r.json();
-document.getElementById('status').innerText='LIVE DATA';
-document.getElementById('data').innerText=JSON.stringify(d.analysis,null,2);
+
+document.getElementById('status').innerText='CONNECTED';
+
+document.getElementById('data').innerText=
+JSON.stringify(d,null,2);
+
 }catch(e){
 document.getElementById('status').innerText='Connection Error';
+document.getElementById('data').innerText=e.message;
 }
 }
+
 loadData();
 setInterval(loadData,15000);
 </script>
+
 </body>
 </html>
