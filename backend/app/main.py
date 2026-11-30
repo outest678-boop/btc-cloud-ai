@@ -2,7 +2,8 @@
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 from datetime import datetime, timezone
-
+from fastapi.responses import FileResponse
+from pathlib import Path
 app = FastAPI(title="BTC CLOUD AI")
 
 app.add_middleware(
@@ -34,3 +35,7 @@ async def analysis(interval: str):
         "price": None,
         "signal": "WAIT"
     }
+@app.get("/")
+async def home():
+    file_path = Path(__file__).resolve().parent.parent / "static" / "index.html"
+    return FileResponse(file_path)
