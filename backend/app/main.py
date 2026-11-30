@@ -23,14 +23,19 @@ def ema(values, period):
     return result
 
 def calculate_rsi(closes, period=14):
-    changes = [closes[i] - closes[i-1]
-               for i in range(1, len(closes))]
+    changes = [
+        closes[i] - closes[i-1]
+        for i in range(1, len(closes))
+    ]
     gains = [max(x, 0) for x in changes[-period:]]
     losses = [max(-x, 0) for x in changes[-period:]]
+
     avg_gain = sum(gains) / period
     avg_loss = sum(losses) / period
+
     if avg_loss == 0:
         return 100
+
     return 100 - (100 / (1 + avg_gain / avg_loss))
 
 @app.get("/api/health")
@@ -47,17 +52,14 @@ async def status():
 
 @app.get("/api/analysis/{interval}")
 async def analysis(interval: str):
-    allowed = ["5m", "15m", "1h", "4h"]
 
-    if interval not in allowed:
+    if interval not in ["5m", "15m", "1h", "4h"]:
         return {"error": "Invalid timeframe"}
 
     try:
-        url = "https://api.binance.com/api/v3/klines"
-
         async with httpx.AsyncClient(timeout=15) as client:
             response = await client.get(
-                url,
+                "https://api.binance.com/api/v3/klines",
                 params={
                     "symbol": "BTCUSDT",
                     "interval": interval,
@@ -87,6 +89,7 @@ async def analysis(interval: str):
 
         if price > ema20 > ema50 and rsi > 50 and macd > signal_line:
             signal = "BUY"
+
         elif price < ema20 < ema50 and rsi < 50 and macd < signal_line:
             signal = "SELL"
 
@@ -101,8 +104,8 @@ async def analysis(interval: str):
                 "ema50": round(ema50, 2),
                 "macd": round(macd, 4),
                 "macd_signal": round(signal_line, 4),
-                "last_update": datetime.now(timezone.utc).isoformat(),
                 "source": "Binance",
+                "last_update": datetime.now(timezone.utc).isoformat(),
                 "real_trading": False
             }
         }
@@ -117,5 +120,8 @@ async def analysis(interval: str):
 
 @app.get("/")
 async def home():
-    file_path = Path(__file__).resolve().parent.parent / "static" / "index.html"
+    file_path = (
+        Path(__file__).resolve().parent.parent
+        / "static" / "index.html"
+    )
     return FileResponse(file_path)
